@@ -53,9 +53,28 @@ export async function POST(request: Request) {
         )
       }
 
-      // Only create infrastructure immediately if NO email confirmation required
-      // If confirmation is required, infrastructure is created in the callback
-      if (data.session) {
+      // If no session, email confirmation is required - send custom confirmation email
+      if (!data.session) {
+        // Send confirmation email via Resend API (bypasses Supabase SMTP)
+        try {
+          const confirmationResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/auth/send-confirmation`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+          })
+          
+          if (!confirmationResponse.ok) {
+            const errorData = await confirmationResponse.json()
+            console.error('Failed to send confirmation email:', errorData)
+            // Continue anyway - user can request resend
+          } else {
+            console.log('Confirmation email sent via Resend API')
+          }
+        } catch (emailError) {
+          console.error('Error sending confirmation email:', emailError)
+          // Continue - don't block signup
+        }
+      } else {
         // User is immediately signed in (no email confirmation needed)
         try {
           await createUserInfrastructure(data.user.id, email)
@@ -93,7 +112,7 @@ export async function POST(request: Request) {
         requiresEmailConfirmation: !data.session,
         message: data.session 
           ? 'Account created successfully' 
-          : 'Please check your email to confirm your account',
+          : 'Please check your email to confirm your account. If you don\'t see it, check your spam folder.',
       })
     } else {
       // Sign in with password
